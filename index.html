@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow BMS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the BMS application, walked through its whole workflow with real forms
+   IDEA the project file moving from desk to desk: each step has its owner, its fields, its decision and its stamp
+   PICTURE the live app: workflow rail of 10 steps, the form of the step with its live result, the project journal
+   COLOUR concrete-charcoal rail, white sheets, brick accent for decisions and states, cobalt for computed data
+   TYPE Archivo for titles and figures + Inter for text
+   LAYOUT laptop: rail | screen | journal; 720px: rail on top, journal under; phone: one column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121619);--sheet:light-dark(#f4f5f6,#1a2025);--ink:light-dark(#151a1e,#e9edf0);--mute:light-dark(#5b6670,#9aa6b0);--line:light-dark(#dfe3e6,#2c353c);--rail:#1d262c;--brick:light-dark(#b4461e,#ec7a4f);--cob:light-dark(#1f4f99,#7aa7f0);--ok:light-dark(#2f7a4d,#6cc596);--warn:light-dark(#a86a00,#f0b44c);--soft:light-dark(#f8ece6,#3a2219);--okbg:light-dark(#e6f3ea,#173022);--blbg:light-dark(#eaf0fa,#172235)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;letter-spacing:-.01em;margin:0;line-height:1.1}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:100%}
+.rail{background:var(--rail);color:#cfd8de;padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;color:#fff}
+.brand b{font:700 20px Archivo,sans-serif}.brand small{display:block;font-size:12px;color:#93a1ab}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.steps button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:center;width:100%;padding:7px 8px;border-radius:8px;cursor:pointer;min-height:46px}
+.steps button:hover{background:#2a353c}
+.steps button:focus-visible{outline:3px solid #7aa7f0}
+.steps button[disabled]{cursor:default;opacity:.45}
+.steps button[aria-current=step]{background:#fff;color:#151a1e}
+.steps .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 13px Archivo,sans-serif;border:2px solid #56646e}
+.steps .done .n{background:#2f7a4d;border-color:#2f7a4d;color:#fff}
+.steps .cur .n{background:#b4461e;border-color:#b4461e;color:#fff}
+.steps b{display:block;font-weight:600;font-size:14px;line-height:1.25}
+.steps small{display:block;font-size:12px;opacity:.75}
+.rbtn{display:block;margin:10px 8px 0;background:none;border:1px solid #3a4852;color:#cfd8de;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;width:calc(100% - 16px)}
+.rbtn.fill{background:#2a353c;border-color:#2a353c;color:#fff}
+@media(max-width:860px){.app{grid-template-columns:1fr}.rail{position:sticky;height:auto;padding:8px;z-index:5}.brand,.rbtn{display:none}.steps{display:flex;overflow-x:auto;gap:4px}.steps li{flex:none}.steps button{grid-template-columns:28px auto;min-height:44px}.steps small{display:none}}
+</style>
+<div class="app">
+<nav class="rail" aria-label="Étapes du workflow">
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M3 14 15 4l12 10v13H3z" fill="#b4461e"/><path d="M8 27V17h6v10" fill="#1d262c"/><path d="M17 17h6v5h-6z" fill="#f3d9cc"/></svg><div><b>BMS</b><small>Workflow d’un projet</small></div></div>
+  <ol class="steps" id="steps"></ol>
+  <button class="rbtn" id="reset">Recommencer à zéro</button>
+</nav>
+<main>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;padding:18px max(3vw,16px) 16px;border-bottom:1px solid var(--line)}
+.crumb{font-size:13px;color:var(--mute)}
+.top h1{font-size:clamp(24px,3vw,32px);margin-top:2px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:13px;padding:5px 11px;border-radius:99px;background:var(--sheet);border:1px solid var(--line);white-space:nowrap}
+.pill b{font-weight:600}
+.pill.st{background:var(--soft);border-color:transparent;color:var(--brick)}
+.pill.ok{background:var(--okbg);border-color:transparent;color:var(--ok)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:24px;padding:20px max(3vw,16px) 48px}
+@media(max-width:1150px){.body{grid-template-columns:1fr}}
+.role{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--sheet);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.role>div{display:flex;gap:12px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:var(--cob);color:#fff;display:grid;place-items:center;font:700 15px Archivo,sans-serif;flex:none}
+.role p{margin:0;font-size:14px}
+.help{background:var(--blbg);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:14px}
+.help summary{cursor:pointer;font-weight:600;min-height:28px}
+.help ol{margin:8px 0 2px;padding-left:20px;display:grid;gap:4px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:19px;margin-bottom:12px}
+.card h3{font-size:16px;margin:14px 0 8px}
+.act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.btn{background:var(--brick);color:#fff;border:0;border-radius:8px;padding:10px 16px;min-height:44px;font-weight:600;cursor:pointer}
+.btn.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.blue{background:var(--cob)}
+.btn.test{background:var(--blbg);color:var(--cob);border:1px dashed var(--cob)}
+.btn.mini{min-height:36px;padding:6px 10px;font-weight:500}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+table{border-collapse:collapse;width:100%}
+th{font-size:12.5px;color:var(--mute);font-weight:500;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tot td{font-weight:600;border-bottom:0}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--sheet);white-space:nowrap}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input,select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:16px;min-height:42px;width:100%}
+textarea{min-height:64px;resize:vertical}
+td input,td select{min-width:70px}
+td select{min-width:150px}
+input.n{width:92px;text-align:right}
+input.w{min-width:170px}
+input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--brick)}
+input:disabled,select:disabled,textarea:disabled{background:var(--sheet);color:var(--mute)}
+input.miss{border-color:var(--brick);background:var(--soft)}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px}
+.err{border-left:4px solid var(--brick);background:var(--soft);padding:12px 14px;border-radius:6px;margin-top:12px}
+.err ul{margin:6px 0 0;padding-left:18px}
+.good{border-left:4px solid var(--ok);background:var(--okbg);padding:12px 14px;border-radius:6px;margin-top:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--sheet);border-radius:10px;padding:12px 14px}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi b{display:block;font:700 clamp(19px,2.1vw,25px) Archivo,sans-serif;white-space:nowrap}
+.calc{color:var(--cob);font-weight:600}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.gantt{display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr);font-size:13px}
+.gantt .lab{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gantt .trk{position:relative;border-bottom:1px solid var(--line);min-height:30px}
+.gantt .b{position:absolute;top:7px;height:16px;border-radius:4px;background:var(--cob)}
+.gantt .b.par{background:color-mix(in srgb,var(--warn) 55%,var(--bg))}
+.gantt .b.so{background:color-mix(in srgb,var(--cob) 45%,var(--bg))}
+.gantt .a{position:absolute;top:11px;height:8px;border-radius:2px;background:var(--brick)}
+.gantt .hd{position:relative;height:20px;font-size:12px;color:var(--mute)}
+.gantt .hd span{position:absolute;white-space:nowrap}
+.pos{color:var(--ok)}.neg{color:var(--brick)}
+.log h2{font-size:17px;margin-bottom:10px}
+.log ol{list-style:none;margin:0;padding:0;max-height:72vh;overflow-y:auto}
+.log li{display:grid;grid-template-columns:12px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.log li i{width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--cob)}
+.log li.k i{background:var(--brick)}
+.log li span{display:block;color:var(--mute);font-size:12.5px}
+@keyframes pop{from{background:color-mix(in srgb,var(--brick) 18%,transparent)}to{background:transparent}}
+.log li:first-child{animation:pop 1.2s ease-out}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 4px}.gantt{grid-template-columns:96px minmax(0,1fr)}input.n{width:76px}}
+</style>
+<header class="top">
+  <div><div class="crumb" id="sub">Nouveau projet</div><h1 id="ttl"></h1></div>
+  <div class="pills" id="pills"></div>
+</header>
+<div class="body">
+  <section id="screen" aria-live="polite"></section>
+  <aside class="log"><h2>Journal du projet</h2><ol id="log"></ol><p class="note">Chaque action est tracée avec son auteur et sa date. Les données de test sont fictives : rendements et taux horaires de l’entreprise, prix, recettes, noms et dates d’exemple.</p></aside>
+</div>
+</main>
+</div>
+
+<script>
+{
+/* ---------- Référentiels fixes ---------- */
+const STEPS=[['Paramétrage','Administrateur','AD'],['Ouverture du projet','Commercial','CO'],['Métré','Métreur','ME'],['Chiffrage','Métreur','ME'],['Validation et signature','Direction, puis client','DG'],['Planning','Conducteur de travaux','CT'],['Exécution du jour','Chef de chantier','CC'],['Contrôle et suivi','Conducteur de travaux','CT'],['Avenants','Commercial et direction','CO'],['Réception et clôture','Direction','DG']];
+const HELP=[
+ ['L’administrateur saisit les données de calcul : prix des matériaux par fournisseur, taux horaires, rendements des équipes, frais et marge.','Le prix « rendu chantier » = prix d’achat + transport ; il se calcule à la saisie.','Ces valeurs seront lues par le moteur à la date du devis. Les recettes (quantités par unité d’ouvrage) sont affichées en lecture seule.','Si un prix manque, le moteur s’arrête à l’étape 3 et nomme le matériau : on saisit alors le prix directement dans le message, sans revenir ici.'],
+ ['Le commercial enregistre le client et le projet.','Il joint les plans avec leur indice de version et découpe la maison en zones.','Les champs marqués d’un astérisque sont obligatoires : sans eux, le projet ne peut pas passer au métré.'],
+ ['Le métreur saisit chaque ligne : désignation, zone, ouvrage, méthode et dimensions.','La quantité se calcule selon la méthode : surface verticale L × H, surface horizontale L × l, volume L × l × H, forfait.','Une ouverture (fenêtre, porte, grille) se déduit du mur seulement si sa surface dépasse le seuil fixé à l’étape 0.','Les trois contrôles cochés, le métré part au chiffrage.'],
+ ['Le moteur prend les quantités nettes du métré et décompose chaque ouvrage selon sa recette, sous-ouvrages compris.','Pour chaque matériau : quantité × (1 + perte) ÷ conversion en unité d’achat, × prix rendu chantier.','Main-d’œuvre : 1 ÷ rendement de l’équipe par unité, pour le qualifié et pour l’aide, × taux horaire × 8 h.','Il s’arrête avec un message clair si un prix, un rendement ou une quantité manque. Vous pouvez choisir le fournisseur du ciment ligne par ligne.'],
+ ['La direction relit le devis, puis le valide ou le renvoie au métré.','À la validation, le devis est figé : chaque prix, recette et rendement est copié. Changer une bibliothèque ne le modifiera plus.','Le devis est envoyé au client, qui l’accepte (avec sa date de signature) ou le refuse.'],
+ ['Le conducteur de travaux choisit la date de démarrage et génère le planning à partir du gabarit de 13 phases.','Chaque ligne du devis devient une activité dans sa phase. Sa durée = quantité ÷ (rendement × nombre d’équipes), arrondie à la demi-journée.','Il affecte une équipe nommée à chaque activité, puis fige le planning de référence.'],
+ ['Le chef de chantier remplit la fiche du jour : activité, quantité réalisée, pointage de chaque ouvrier, matériaux consommés.','Le coût de la main-d’œuvre se calcule à partir des heures et des taux.','Il peut signaler une non-conformité, puis envoie la fiche au conducteur de travaux.'],
+ ['Le conducteur de travaux compare le réalisé au prévu. Au-delà de 10 % d’écart, une alerte demande une cause et un commentaire.','Il valide la fiche ou la renvoie au chef de chantier pour correction.','Il peut appliquer le rendement constaté : la bibliothèque change à partir d’une date, le devis figé ne bouge pas.'],
+ ['Le client demande une modification : on crée un avenant rattaché à une ligne du devis accepté.','Le montant utilise le prix unitaire figé ; le délai est recalculé avec le rendement.','Après signature, le montant révisé et la durée de l’activité sont mis à jour.'],
+ ['À la réception, la direction note les réserves et coche celles qui sont levées.','Elle saisit le coût réel final : le BMS compare au déboursé prévu.','Le projet est clôturé quand toutes les réserves sont levées.']];
+const PH=[[1,'Terrassement','',0,10],[2,'Fondations','',10,20],[3,'Réseaux extérieurs','par',20,20],[4,'Remblai et dallage','',30,15],[5,'Ossature béton armé','',45,30],[6,'Maçonnerie','',55,30],[7,'Réseaux encastrés','par',60,30],[8,'Escalier, étanchéité','',75,15],[9,'Enduits','so',85,20],[10,'Carrelage','so',100,20],[11,'Menuiseries','so',110,15],[12,'Peinture','so',120,15],[13,'Finitions, appareillage','so',130,10]];
+const OUV={POT20:['Poteau en béton armé 20 × 20','m³','04 Gros œuvre',5],MUR20:['Mur en parpaings de 20','m²','05 Maçonnerie',6],ELEC_F4:['Installation électrique F4','ens','08 Électricité',7],CAR_SOL:['Carrelage de sol 60 × 60','m²','10 Revêtements',10]};
+const EQN={POT20:['Ossature 1','Ossature 2'],MUR20:['Maçonnerie 1','Maçonnerie 2'],ELEC_F4:['Électricité 1'],CAR_SOL:['Carrelage 1','Carrelage 2']};
+// recettes : m = matériau (code, q, perte, conversion), o = sous-ouvrage, mo = métier du qualifié
+const REC={
+ MORT350:{l:'Mortier dosé à 350 kg/m³',c:[['m','CIM',350,.03,50],['m','SABLE',1,.1],['m','EAU',.2]]},
+ BET350:{l:'Béton dosé à 350 kg/m³',c:[['m','CIM',350,.03,50],['m','SABLE',.4,.1],['m','GRAV',.8,.1],['m','EAU',.175],['m','BETON',.125]]},
+ MUR20:{l:'Mur en parpaings de 20',c:[['m','PARP20',10,.05],['o','MORT350',.02]],mo:'Maçon'},
+ POT_BETON:{l:'Poteaux : coulage du béton',c:[['o','BET350',1]],mo:'Maçon'},
+ POT_FERR:{l:'Poteaux : ferraillage',c:[['m','HA12',1,.08,10.656],['m','FIL',.01]],mo:'Ferrailleur'},
+ POT_COFF:{l:'Poteaux : coffrage',c:[['m','CTP',.25,.1],['m','CHEV',1.5,.1],['m','CLOU',.15]],mo:'Coffreur'},
+ POT20:{l:'Poteau en béton armé 20 × 20',c:[['o','POT_BETON',1],['o','POT_FERR',120],['o','POT_COFF',20]]},
+ CAR_SOL:{l:'Carrelage de sol 60 × 60',c:[['m','CAR60',1,.08,1.44],['m','COLLE',5,.05,25],['m','JOINT',.3,.05]],mo:'Carreleur'},
+ PTLUM:{l:'Point lumineux',c:[['m','GAINE',8,.05,100],['m','C15',24,.05,100],['m','BOITE',2,.02],['m','INTER',1],['m','DOUILLE',1]],mo:'Électricien'},
+ PTPRI:{l:'Prise de courant',c:[['m','GAINE',8,.05,100],['m','C25',24,.05,100],['m','BOITE',1,.02],['m','PRISE',1]],mo:'Électricien'},
+ TABL:{l:'Tableau électrique',c:[['m','TAB13',1],['m','DISJ',8],['m','DIFF',1]],mo:'Électricien'},
+ ELEC_F4:{l:'Installation électrique F4',c:[['o','PTLUM',15],['o','PTPRI',20],['o','TABL',1]]}};
+const MATN={CIM:['Ciment CPJ 42,5','sac 50 kg'],SABLE:['Sable','m³'],GRAV:['Gravier 5/15','m³'],EAU:['Eau de chantier','m³'],BETON:['Bétonnière 350 L (location)','jour'],PARP20:['Parpaing 20 × 20 × 50','u'],HA12:['Acier HA12','barre 12 m'],FIL:['Fil à ligaturer','kg'],CTP:['Contreplaqué 18 mm','m²'],CHEV:['Chevron 6 × 8','ml'],CLOU:['Pointes','kg'],CAR60:['Carrelage 60 × 60','carton 1,44 m²'],COLLE:['Mortier-colle','sac 25 kg'],JOINT:['Joint de carrelage','kg'],GAINE:['Gaine ICTA 20','rouleau 100 m'],C15:['Câble 1,5 mm²','rouleau 100 m'],C25:['Câble 2,5 mm²','rouleau 100 m'],BOITE:['Boîte d’encastrement','u'],INTER:['Interrupteur','u'],DOUILLE:['Douille','u'],PRISE:['Prise 2P+T 16 A','u'],TAB13:['Coffret 13 modules','u'],DISJ:['Disjoncteur divisionnaire','u'],DIFF:['Différentiel 30 mA','u']};
+const QUALIF=['Maçon','Ferrailleur','Coffreur','Carreleur','Électricien'];
+
+/* ---------- Données de test ---------- */
+const TEST=[
+ S=>{S.lib.mat=[['CIM','A',2300,100,1],['CIM','B',2250,200,0],['SABLE','A',6000,1500,1],['GRAV','A',8000,1500,1],['EAU','A',400,0,1],['BETON','A',6000,0,1],['PARP20','A',200,0,1],['PARP20','B',185,20,0],['HA12','A',2600,0,1],['FIL','A',600,0,1],['CTP','A',2500,0,1],['CHEV','A',400,0,1],['CLOU','A',500,0,1],['CAR60','B',4000,0,1],['COLLE','B',1800,0,1],['JOINT','B',500,0,1],['GAINE','C',4000,0,1],['C15','C',6000,0,1],['C25','C',9000,0,1],['BOITE','C',100,0,1],['INTER','C',600,0,1],['DOUILLE','C',300,0,1],['PRISE','C',700,0,1],['TAB13','C',8000,0,1],['DISJ','C',1200,0,1],['DIFF','C',9000,0,1]].map(([code,f,a,t,d])=>({code,f,a,t,d}));
+   S.lib.taux={q:625,a:200,h:8};S.lib.ren={MUR20:12,POT_BETON:2.25,POT_FERR:288,POT_COFF:12,CAR_SOL:15,PTLUM:8,PTPRI:6,TABL:1};S.lib.par={fc:5,fg:10,al:3,mg:15,tva:0,seuil:1};},
+ S=>{Object.assign(S.cli,{nom:'Moussa Abdillahi',tel:'+253 77 00 00 00',adr:'Cité Progrès, lot 112',code:'M001',lib:'Maison F4 de plain-pied',type:'F4 de plain-pied',date:'2026-11-05'});S.cli.plans=[{n:'Plan RDC',i:'B'},{n:'Coupe AA',i:'A'}];S.cli.zones='RDC · séjour, RDC · structure, RDC · chambres';},
+ S=>{S.metre=[{d:'Séjour · mur nord',z:'RDC · séjour',o:'MUR20',m:'SV',n:1,a:12.5,b:2.8,c:''},{d:'Fenêtres F1 et F2',z:'RDC · séjour',o:'MUR20',m:'OUV',n:2,a:1.2,b:1,c:''},{d:'Grille de ventilation',z:'RDC · séjour',o:'MUR20',m:'OUV',n:1,a:.4,b:.4,c:''},{d:'Poteaux P1 à P8',z:'RDC · structure',o:'POT20',m:'VOL',n:8,a:.2,b:.2,c:2.8},{d:'Séjour · sol',z:'RDC · séjour',o:'CAR_SOL',m:'SH',n:1,a:5,b:4,c:''},{d:'Installation électrique',z:'RDC · chambres',o:'ELEC_F4',m:'FOR',n:1,a:'',b:'',c:''}];S.ctrl=[true,true,true];},
+ S=>{S.lib.mat.forEach(m=>{if(!has(m.a)&&m.code=='DISJ')m.a=1200});S.dev.ch.POT20='B';S.dev.ch.MUR20='A';S.dev.date='2026-11-12';},
+ S=>{S.dev.com='Prix conformes, bon pour envoi au client.';S.dev.envoi='2026-11-12';S.dev.sign='2026-11-14';},
+ S=>{S.pl.start='2026-11-17';for(const k in OUV){S.pl.nb[k]=1;S.pl.eq[k]=EQN[k][0];}},
+ S=>{const a=actDates();Object.assign(S.fi,{date:a.MUR20||'2027-02-02',meteo:'Ensoleillé, 31 °C',chef:'Hassan Djama',o:'MUR20',eq:'Maçonnerie 1',real:10,nc:true,nct:'Joint horizontal irrégulier sur 2 m, à reprendre'});S.fi.pt=[{n:'Youssouf Ali',m:'Maçon',h:8},{n:'Omar Daher',m:'Aide',h:8}];S.fi.mat=[{c:'PARP20',q:105},{c:'CIM',q:1.5}];},
+ S=>{S.ct.cause='Attente de matériaux';S.ct.com='Livraison de parpaings arrivée à 10 h au lieu de 7 h.';S.ct.from='';},
+ S=>{Object.assign(S.av,{o:'MUR20',nat:'Quantité modifiée',dq:7.4,motif:'Le client prolonge le mur du séjour de 2,64 m.',date:'2027-01-15'});},
+ S=>{S.cl.date='2027-05-31';S.cl.res=[{t:'Reprise de joint carrelage, chambre 2',l:true},{t:'Réglage de la porte d’entrée',l:true},{t:'Prise manquante, cuisine',l:true}];S.cl.reel=Math.round(prevu()*1.016);}];
+
+/* ---------- État ---------- */
+const init=()=>({step:0,view:0,log:[],lib:{mat:[{code:'CIM',f:'A',a:'',t:'',d:1}],taux:{q:'',a:'',h:8},ren:{MUR20:'',POT_BETON:'',POT_FERR:'',POT_COFF:'',CAR_SOL:'',PTLUM:'',PTPRI:'',TABL:''},par:{fc:'',fg:'',al:'',mg:'',tva:'',seuil:''}},
+ cli:{nom:'',tel:'',adr:'',code:'',lib:'',type:'',date:'',plans:[{n:'',i:''}],zones:''},metre:[{d:'',z:'',o:'',m:'',n:1,a:'',b:'',c:''}],ctrl:[false,false,false],
+ dev:{ch:{POT20:'',MUR20:''},date:'2026-11-12',res:null,errs:null,statut:'Aucun',fige:null,com:'',envoi:'',sign:''},projet:'Prospect',
+ pl:{start:'',nb:{},eq:{},gen:false},fi:{date:'',meteo:'',chef:'',o:'MUR20',eq:'',real:'',nc:false,nct:'',pt:[{n:'',m:'Maçon',h:''}],mat:[{c:'',q:''}],sent:false,ret:false},
+ ct:{cause:'',com:'',ok:false,applied:null,from:''},av:{o:'MUR20',nat:'Quantité modifiée',dq:'',motif:'',date:'',done:null,signed:false},cl:{date:'',res:[{t:'',l:false}],reel:'',closed:false},errs:[]});
+let S=init();
+const $=id=>document.getElementById(id);
+const r2=x=>Math.round(x*100+1e-6)/100, r6=x=>Math.round(x*1e6)/1e6;
+const fmt=n=>(+n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const f0=n=>(+n).toLocaleString('fr-FR',{maximumFractionDigits:3});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const dfr=s=>s?ymd(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}):'—';
+const has=v=>v!==''&&v!==null&&v!==undefined&&!(typeof v=='number'&&isNaN(v));
+const zones=()=>S.cli.zones.split(',').map(z=>z.trim()).filter(Boolean);
+const LOGD=()=>[ '2026-11-01','2026-11-05','2026-11-08','2026-11-10',S.dev.envoi||'2026-11-12',S.pl.start||'2026-11-16',S.fi.date,S.fi.date,S.av.date,S.cl.date][S.step]||'';
+const log=(t,k)=>S.log.unshift({t,k,w:STEPS[S.step][1],d:dfr(LOGD())});
+
+/* ---------- Métré ---------- */
+const MET={SV:['Surface verticale','L × H'],SH:['Surface horizontale','L × l'],VOL:['Volume','L × l × H'],OUV:['Ouverture (déduction)','L × H'],FOR:['Forfait','nombre']};
+const need=m=>({SV:['a','b'],SH:['a','b'],VOL:['a','b','c'],OUV:['a','b'],FOR:[]})[m]||[];
+function qLine(l){if(!l.m||!has(l.n))return null;for(const k of need(l.m))if(!has(l[k]))return null;const n=+l.n,a=+l.a,b=+l.b,c=+l.c;
+ if(l.m=='SV'||l.m=='SH')return n*a*b;if(l.m=='VOL')return n*a*b*c;if(l.m=='FOR')return n;if(l.m=='OUV'){const u=a*b;return u>(+S.lib.par.seuil||0)?-n*u:0}}
+const qNet=()=>{const r={};for(const l of S.metre){const q=qLine(l);if(q!==null&&l.o)r[l.o]=(r[l.o]||0)+q}for(const k in r)r[k]=Math.round(r[k]*1e4)/1e4;return r};
+
+/* ---------- Moteur ---------- */
+const priceRow=(code,f)=>S.lib.mat.find(m=>m.code==code&&f&&m.f==f)||S.lib.mat.find(m=>m.code==code&&m.d)||S.lib.mat.find(m=>m.code==code);
+const day=(q)=>(+S.lib.taux[q?'q':'a']||0)*(+S.lib.taux.h||0);
+let MISS=new Set();
+function decomp(code,f,acc,ch,errs,trav){const r=REC[code];
+ for(const [t,c,q,p,cv] of r.c){if(t=='o'){decomp(c,f*q,acc,ch,errs,trav);continue}
+  const row=priceRow(c,c=='CIM'?ch:'');const k='m:'+c+':'+(row?row.f:'?');
+  if(!row||!has(row.a)){MISS.add(c);errs.add(`Matériau « ${MATN[c][0]} » : aucun prix valide au ${ymd(S.dev.date).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})} (recette ${r.l}).`);continue}
+  acc[k]=acc[k]||{l:MATN[c][0]+' · fournisseur '+row.f,u:MATN[c][1].split(' ')[0],q:0,p:(+row.a)+(+row.t||0)};acc[k].q+=q*(1+(p||0))/(cv||1)*f}
+ if(r.mo){const rd=+S.lib.ren[code];if(!(rd>0)){errs.add(`Rendement manquant pour « ${r.l} ».`);return}
+  if(!(day(1)>0&&day(0)>0)){errs.add('Taux horaires manquants (étape 0).');return}
+  trav.push({code,f,rd});for(const [k,l,qq] of [['mo:'+r.mo,r.mo,1],['mo:Aide','Aide',0]]){acc[k]=acc[k]||{l,u:'j-h',q:0,p:day(qq)};acc[k].q+=f/rd}}}
+function engine(){MISS=new Set();const Q=qNet(),errs=new Set(),P=S.lib.par;const K=(1+(+P.fc+ +P.fg+ +P.al)/100)*(1+ +P.mg/100);
+ if(!['fc','fg','al','mg'].every(k=>has(P[k])))errs.add('Taux de frais, d’aléas ou de marge manquants (étape 0).');
+ const L=Object.keys(OUV).filter(o=>Q[o]>0).map(o=>{const acc={},trav=[];decomp(o,1,acc,S.dev.ch[o]||'',errs,trav);
+  const sd=Object.values(acc).map(x=>({...x,q:r6(x.q),mt:r2(r6(x.q)*x.p)}));const ds=r2(sd.reduce((s,x)=>s+x.q*x.p,0)),pv=r2(ds*K);
+  return{o,l:OUV[o][0],u:OUV[o][1],lot:OUV[o][2],ph:OUV[o][3],q:Q[o],sd,ds,pv,mt:r2(Q[o]*pv),trav}});
+ const ds=r2(L.reduce((s,l)=>s+l.q*l.ds,0)),ht=r2(L.reduce((s,l)=>s+l.mt,0)),tva=r2(ht*(+P.tva||0)/100);
+ return{L,ds,cr:r2(ds*(1+(+P.fc+ +P.fg+ +P.al)/100)),ht,tva,ttc:r2(ht+tva),K,errs:[...errs]}}
+const dur=(l,q,nb)=>{const j=l.trav.reduce((s,t)=>s+q*t.f/(t.rd*(nb||1)),0);return{exact:j,plan:Math.ceil(j*2-1e-9)/2}};
+const prevu=()=>{const F=S.dev.fige;if(!F)return 0;const l=F.L.find(x=>x.o==S.av.o);return r2(F.ds+(S.av.signed&&l?(+S.av.dq||0)*l.ds:0))};
+
+/* ---------- Planning ---------- */
+const jour=j=>{const d=ymd(S.pl.start);let n=0;while(n<j){d.setDate(d.getDate()+1);const w=d.getDay();if(w&&w<6)n++}return d};
+function actDates(){const r={};if(!S.pl.start)return r;for(const o in OUV)r[o]=iso(jour(PH[OUV[o][3]-1][3]));return r}
+function gantt(F){const pc=j=>j/140*100;let h='<div class="gantt"><div></div><div class="hd">';
+ for(let w=0;w<28;w+=4)h+=`<span style="left:${pc(w*5)}%">${jour(w*5).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span>`;h+='</div>';
+ PH.forEach(([n,l,c,d,u])=>{h+=`<div class="lab" title="${l}">${n}. ${l}</div><div class="trk"><div class="b ${c}" style="left:${pc(d)}%;width:${pc(u)}%"></div>${F.L.filter(x=>x.ph==n).map(x=>`<div class="a" title="${x.l}" style="left:${pc(d)}%;width:${Math.max(.5,pc(dur(x,x.q,S.pl.nb[x.o]).plan))}%"></div>`).join('')}</div>`});
+ return h+'</div><p class="note">Bleu : gros œuvre · bleu clair : second œuvre · ocre : en parallèle · brique : activités du devis.</p>'}
+
+/* ---------- Petits constructeurs de champs ---------- */
+const dis=live=>live?'':' disabled';
+const inp=(b,v,o={})=>{const cl=[o.c,o.miss&&!has(v)&&o.live?'miss':''].filter(Boolean).join(' ');return`<input data-b="${b}" value="${esc(v)}"${o.t?` type="${o.t}"`:''}${cl?` class="${cl}"`:''}${o.step?` step="${o.step}" min="0"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.al?` aria-label="${esc(o.al)}"`:''}${o.r?' data-r="1"':''}${dis(o.live)}>`};
+const sel=(b,v,opts,o={})=>`<select data-b="${b}"${o.al?` aria-label="${esc(o.al)}"`:''}${o.r?' data-r="1"':''}${dis(o.live)}><option value="">${o.ph||'Choisir…'}</option>${opts.map(x=>{const [val,lab]=Array.isArray(x)?x:[x,x];return`<option value="${esc(val)}"${val==v?' selected':''}>${esc(lab)}</option>`}).join('')}</select>`;
+const errBox=()=>S.errs.length?`<div class="err"><b>À compléter avant de continuer :</b><ul>${S.errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>`:'';
+const testBtn=live=>live?`<button class="btn test" data-go="test">Remplir avec des données de test</button>`:'';
+const devTable=(F,edit,live)=>`<div class="scroll"><table><thead><tr><th>Ouvrage</th><th class="num">Quantité</th><th class="num">Déboursé unitaire</th><th class="num">Prix unitaire HT</th><th class="num">Montant HT</th></tr></thead><tbody>${F.L.map(l=>`<tr><td><b>${l.l}</b><br><span class="crumb">${l.lot}</span>${edit&&(l.o=='POT20'||l.o=='MUR20')?`<br><label class="crumb">Ciment : ${sel('dev.ch.'+l.o,S.dev.ch[l.o],S.lib.mat.filter(m=>m.code=='CIM').map(m=>[m.f,'Fournisseur '+m.f+' · '+f0((+m.a||0)+(+m.t||0))]),{ph:'Par défaut',r:1,live,al:'Fournisseur du ciment'})}</label>`:''}</td><td class="num">${f0(l.q)} ${l.u}</td><td class="num">${fmt(l.ds)}</td><td class="num">${fmt(l.pv)}</td><td class="num"><b>${fmt(l.mt)}</b></td></tr>`).join('')}
+ <tr><td colspan="4">Déboursé sec ${fmt(F.ds)} · coût de revient ${fmt(F.cr)} · marge ${fmt(F.ht-F.cr)} · TVA ${fmt(F.tva)}</td><td class="num"><b>${fmt(F.ht)}</b></td></tr></tbody></table></div>`;
+
+/* ---------- Écrans ---------- */
+const V=[
+/* 0 */ live=>{const L=S.lib;return `<div class="card"><h2>Matériaux et prix</h2><div class="scroll"><table><thead><tr><th>Matériau</th><th>Fournisseur</th><th class="num">Achat</th><th class="num">Transport</th><th class="num">Rendu chantier</th><th>Défaut</th><th></th></tr></thead><tbody>${L.mat.map((m,i)=>`<tr><td>${sel(`lib.mat.${i}.code`,m.code,Object.keys(MATN).map(k=>[k,MATN[k][0]+' ('+MATN[k][1]+')']),{live,al:'Matériau',r:1})}</td><td>${sel(`lib.mat.${i}.f`,m.f,['A','B','C'],{live,al:'Fournisseur',ph:'–'})}</td><td>${inp(`lib.mat.${i}.a`,m.a,{t:'number',c:'n',step:'any',live,al:'Prix d’achat',miss:1})}</td><td>${inp(`lib.mat.${i}.t`,m.t,{t:'number',c:'n',step:'any',live,al:'Transport'})}</td><td class="num calc" data-calc="mr:${i}"></td><td><input type="checkbox" data-b="lib.mat.${i}.d" ${m.d?'checked':''}${dis(live)} aria-label="Prix par défaut"></td><td>${live?`<button class="btn alt mini" data-go="del" data-a="lib.mat" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="lib.mat">Ajouter un prix</button></div>':''}</div>
+ <div class="grid2"><div class="card"><h2>Main-d’œuvre</h2><div class="form"><label>Taux horaire qualifié (DJF) *${inp('lib.taux.q',L.taux.q,{t:'number',step:'any',live})}</label><label>Taux horaire aide (DJF) *${inp('lib.taux.a',L.taux.a,{t:'number',step:'any',live})}</label><label>Heures par jour *${inp('lib.taux.h',L.taux.h,{t:'number',step:'any',live})}</label></div><p class="note">Coût journalier d’une équipe (1 qualifié + 1 aide) : <span class="calc" data-calc="eqday"></span></p></div>
+ <div class="card"><h2>Frais, marge et métré</h2><div class="form">${[['fc','Frais de chantier %'],['fg','Frais généraux %'],['al','Aléas %'],['mg','Marge %'],['tva','TVA %'],['seuil','Seuil de déduction des ouvertures (m²)']].map(([k,t])=>`<label>${t} *${inp('lib.par.'+k,L.par[k],{t:'number',step:'any',live})}</label>`).join('')}</div><p class="note">Coefficient de vente : <span class="calc" data-calc="kpv"></span></p></div></div>
+ <div class="card"><h2>Rendements des équipes (1 qualifié + 1 aide)</h2><div class="scroll"><table><thead><tr><th>Ouvrage élémentaire</th><th>Équipe</th><th>Rendement par jour *</th><th class="num">Main-d’œuvre par unité</th></tr></thead><tbody>${Object.keys(L.ren).map(k=>`<tr><td>${REC[k].l}</td><td>${REC[k].mo}</td><td>${inp('lib.ren.'+k,L.ren[k],{t:'number',c:'n',step:'any',live,al:'Rendement '+REC[k].l,miss:1})} <span class="crumb">${{MUR20:'m²',POT_BETON:'m³',POT_FERR:'kg',POT_COFF:'m²',CAR_SOL:'m²',PTLUM:'points',PTPRI:'prises',TABL:'tableau'}[k]}</span></td><td class="num calc" data-calc="mou:${k}"></td></tr>`).join('')}</tbody></table></div></div>
+ <details class="card"><summary><b>Recettes des ouvrages (lecture seule)</b></summary><div class="scroll"><table><tbody>${Object.entries(REC).map(([k,r])=>`<tr><td><b>${r.l}</b></td><td>${r.c.map(([t,c,q,p,cv])=>t=='o'?`${f0(q)} × ${REC[c].l}`:`${f0(q)} ${MATN[c][0]}${p?` (perte ${Math.round(p*100)} %)`:''}${cv?` ÷ ${f0(cv)}`:''}`).join(' · ')}</td></tr>`).join('')}</tbody></table></div></details>
+ ${errBox()}<div class="act">${S.fixing?`<button class="btn" data-go="ret3">Enregistrer et relancer le chiffrage</button>`:`${testBtn(live)}<button class="btn" data-go="s0"${dis(live)}>Enregistrer les bibliothèques</button>`}</div>`},
+/* 1 */ live=>{const C=S.cli;return `<div class="card"><h2>Client et projet</h2><div class="form"><label>Nom du client *${inp('cli.nom',C.nom,{live})}</label><label>Téléphone *${inp('cli.tel',C.tel,{live,t:'tel'})}</label><label>Adresse du terrain *${inp('cli.adr',C.adr,{live})}</label><label>Code du projet *${inp('cli.code',C.code,{live})}</label><label>Intitulé *${inp('cli.lib',C.lib,{live})}</label><label>Type de maison${sel('cli.type',C.type,['F3 de plain-pied','F4 de plain-pied','F5 avec étage'],{live})}</label><label>Date de la demande${inp('cli.date',C.date,{live,t:'date'})}</label></div>
+ <h3>Plans joints *</h3><div class="scroll"><table><thead><tr><th>Plan</th><th>Indice</th><th></th></tr></thead><tbody>${C.plans.map((p,i)=>`<tr><td>${inp(`cli.plans.${i}.n`,p.n,{live,c:'w',al:'Nom du plan',ph:'ex. Plan RDC'})}</td><td>${inp(`cli.plans.${i}.i`,p.i,{live,c:'n',al:'Indice'})}</td><td>${live?`<button class="btn alt mini" data-go="del" data-a="cli.plans" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="cli.plans">Ajouter un plan</button></div>':''}
+ <h3>Zones *</h3><label class="crumb">Séparées par des virgules ${inp('cli.zones',C.zones,{live,ph:'ex. RDC · séjour, RDC · structure'})}</label></div>
+ ${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="s1"${dis(live)}>Créer le projet et ouvrir le métré</button></div>`},
+/* 2 */ live=>{const Z=zones();return `<div class="card"><h2>Lignes de métré</h2><div class="scroll"><table><thead><tr><th>Désignation</th><th>Zone</th><th>Ouvrage</th><th>Méthode</th><th>Nb</th><th>L</th><th>l / H</th><th>H</th><th class="num">Quantité</th><th></th></tr></thead><tbody>${S.metre.map((l,i)=>`<tr><td>${inp(`metre.${i}.d`,l.d,{live,c:'w',al:'Désignation'})}</td><td>${sel(`metre.${i}.z`,l.z,Z,{live,al:'Zone'})}</td><td>${sel(`metre.${i}.o`,l.o,Object.keys(OUV).map(k=>[k,OUV[k][0]]),{live,al:'Ouvrage',r:1})}</td><td>${sel(`metre.${i}.m`,l.m,Object.keys(MET).map(k=>[k,MET[k][0]]),{live,al:'Méthode',r:1})}</td>${['n','a','b','c'].map(k=>`<td>${(k=='n'||need(l.m).includes(k))?inp(`metre.${i}.${k}`,l[k],{t:'number',c:'n',step:'any',live,al:k,miss:1}):'<span class="crumb">–</span>'}</td>`).join('')}<td class="num calc" data-calc="mq:${i}"></td><td>${live?`<button class="btn alt mini" data-go="del" data-a="metre" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="metre">Ajouter une ligne</button></div>':''}
+ <h3>Quantités nettes par ouvrage</h3><div class="calc" data-calc="qnet"></div></div>
+ <div class="card"><h2>Contrôle du métré</h2>${['Chaque ligne a une zone et une méthode','Les ouvertures sont saisies avec leur mur','Quantités relues par un second métreur'].map((t,i)=>`<label class="chk"><input type="checkbox" data-b="ctrl.${i}" ${S.ctrl[i]?'checked':''}${dis(live)}>${t}</label>`).join('')}</div>
+ ${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="s2"${dis(live)}>Métré complet : lancer le chiffrage</button></div>`},
+/* 3 */ live=>{const R=S.dev.res;let h=`<div class="card"><h2>Moteur de calcul</h2><div class="form"><label>Date du devis${inp('dev.date',S.dev.date,{live,t:'date'})}</label></div><div class="act">${testBtn(live)}<button class="btn blue" data-go="run"${dis(live)}>Lancer le moteur</button></div>`;
+ if(S.dev.errs&&S.dev.errs.length)h+=`<div class="err"><b>Calcul arrêté.</b><ul>${S.dev.errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>${live&&S.dev.miss&&S.dev.miss.length?`<div class="form" style="margin-top:10px">${S.dev.miss.map(c=>`<label>Prix d’achat · ${MATN[c][0]} (DJF par ${MATN[c][1]})<input type="number" min="0" step="any" class="fixp" data-c="${c}"></label>`).join('')}</div>`:''}${live?`<div class="act">${S.dev.miss&&S.dev.miss.length?'<button class="btn" data-go="fixp">Enregistrer le prix et relancer</button>':''}<button class="btn alt" data-go="back0">Corriger dans les bibliothèques (étape 0)</button></div>`:''}</div>`;
+ if(R)h+=`<div class="good"><b>Contrôles réussis.</b> ${R.L.length} lignes calculées, ${R.L.reduce((s,l)=>s+l.sd.length,0)} ressources dans les sous-détails.</div>`;h+='</div>';
+ if(R){h+=`<div class="card"><h2>Devis ${esc(S.cli.code)}-001 · brouillon</h2>${devTable(R,true,live)}<p class="note">Coefficient de vente ${f0(R.K)} = (1 + frais + aléas) × (1 + marge). Changer le fournisseur du ciment relance le calcul.</p>
+ ${R.L.map(l=>`<details><summary>Sous-détail · ${l.l}</summary><div class="scroll"><table><tbody>${l.sd.map(x=>`<tr><td>${esc(x.l)}</td><td class="num">${f0(x.q)} ${x.u}</td><td class="num">× ${f0(x.p)}</td><td class="num">${fmt(x.mt)}</td></tr>`).join('')}<tr class="tot"><td colspan="3">Déboursé par ${l.u}</td><td class="num">${fmt(l.ds)}</td></tr></tbody></table></div></details>`).join('')}
+ <div class="act"><button class="btn" data-go="s3"${dis(live)}>Soumettre à la direction</button></div></div>`}return h},
+/* 4 */ live=>{const F=S.dev.fige||S.dev.res;if(!F)return'';const st=S.dev.statut;let h=`<div class="card"><h2>Devis ${esc(S.cli.code)}-001 · ${fmt(F.ht)} DJF HT</h2>${devTable(F,false,live)}`;
+ if(st=='Brouillon')h+=`<div class="form" style="margin-top:14px"><label>Commentaire de la direction${`<textarea data-b="dev.com"${dis(live)}>${esc(S.dev.com)}</textarea>`}</label></div>${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="valid"${dis(live)}>Valider et verrouiller</button><button class="btn alt" data-go="back2"${dis(live)}>Renvoyer au métré</button></div>`;
+ if(st=='Validé')h+=`<div class="good"><b>Devis validé et verrouillé.</b> Prix, fournisseurs, recettes et rendements sont copiés dans le sous-détail.</div><div class="form" style="margin-top:14px"><label>Date d’envoi au client *${inp('dev.envoi',S.dev.envoi,{live,t:'date'})}</label><label>Date de signature (si accepté) *${inp('dev.sign',S.dev.sign,{live,t:'date'})}</label></div>${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="accept"${dis(live)}>Le client accepte</button><button class="btn alt" data-go="refuse"${dis(live)}>Le client refuse</button></div>`;
+ if(st=='Refusé')h+=`<div class="err"><b>Devis refusé et archivé.</b><div class="act"><button class="btn alt" data-go="redo"${dis(live)}>Préparer une nouvelle version</button></div></div>`;
+ if(st=='Accepté')h+=`<div class="good"><b>Devis accepté</b> le ${dfr(S.dev.sign)} : ${fmt(F.ht)} DJF HT contractuels.</div>`;
+ return h+'</div>'},
+/* 5 */ live=>{const F=S.dev.fige;let h=`<div class="card"><h2>Génération du planning</h2><div class="form"><label>Gabarit<select disabled><option>MAISON_R1 · 13 phases, 28 semaines</option></select></label><label>Date de démarrage *${inp('pl.start',S.pl.start,{live,t:'date'})}</label></div>${errBox()}<div class="act">${testBtn(live)}<button class="btn blue" data-go="gen"${dis(live)}>Générer depuis le gabarit</button></div></div>`;
+ if(S.pl.gen)h+=`<div class="card"><h2>Planning</h2><div class="scroll">${gantt(F)}</div></div><div class="card"><h2>Activités et équipes</h2><div class="scroll"><table><thead><tr><th>Activité</th><th>Phase</th><th>Équipes</th><th class="num">Durée</th><th class="num">Début</th><th>Équipe nommée *</th></tr></thead><tbody>${F.L.map(l=>`<tr><td>${l.l}<br><span class="crumb">${f0(l.q)} ${l.u}</span></td><td>${l.ph}. ${PH[l.ph-1][1]}</td><td>${inp('pl.nb.'+l.o,S.pl.nb[l.o]??1,{t:'number',c:'n',step:'1',live,al:'Nombre d’équipes',r:1})}</td><td class="num calc" data-calc="du:${l.o}"></td><td class="num">${dfr(actDates()[l.o])}</td><td>${sel('pl.eq.'+l.o,S.pl.eq[l.o],EQN[l.o],{live,al:'Équipe nommée'})}</td></tr>`).join('')}</tbody></table></div>
+ <div class="act"><button class="btn" data-go="s5"${dis(live)}>Figer le planning de référence</button></div></div>`;return h},
+/* 6 */ live=>{const F=S.dev.fige,Fi=S.fi;return `${S.fi.ret?'<div class="err"><b>Fiche renvoyée par le conducteur de travaux.</b> Corrigez puis renvoyez.</div>':''}<div class="card"><h2>Fiche journalière</h2><div class="form"><label>Date *${inp('fi.date',Fi.date,{live,t:'date'})}</label><label>Météo${inp('fi.meteo',Fi.meteo,{live})}</label><label>Chef de chantier *${inp('fi.chef',Fi.chef,{live})}</label></div>
+ <h3>Travaux réalisés</h3><div class="form"><label>Activité *${sel('fi.o',Fi.o,F.L.map(l=>[l.o,l.l]),{live,r:1})}</label><label>Équipe${sel('fi.eq',Fi.eq,EQN[Fi.o]||[],{live})}</label><label>Quantité réalisée (${OUV[Fi.o]?.[1]||''}) *${inp('fi.real',Fi.real,{live,t:'number',step:'any'})}</label><label>Prévu pour la journée<span class="calc" data-calc="fprev" style="padding-top:10px"></span></label></div>
+ <h3>Pointage nominatif *</h3><div class="scroll"><table><thead><tr><th>Ouvrier</th><th>Métier</th><th>Heures</th><th class="num">Coût</th><th></th></tr></thead><tbody>${Fi.pt.map((p,i)=>`<tr><td>${inp(`fi.pt.${i}.n`,p.n,{live,c:'w',al:'Nom'})}</td><td>${sel(`fi.pt.${i}.m`,p.m,[...QUALIF,'Aide'],{live,al:'Métier'})}</td><td>${inp(`fi.pt.${i}.h`,p.h,{live,t:'number',c:'n',step:'0.5',al:'Heures'})}</td><td class="num calc" data-calc="pc:${i}"></td><td>${live?`<button class="btn alt mini" data-go="del" data-a="fi.pt" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}<tr class="tot"><td colspan="3">Main-d’œuvre du jour</td><td class="num calc" data-calc="ptot"></td><td></td></tr></tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="fi.pt">Ajouter un ouvrier</button></div>':''}
+ <h3>Matériaux consommés</h3><div class="scroll"><table><tbody>${Fi.mat.map((m,i)=>`<tr><td>${sel(`fi.mat.${i}.c`,m.c,Object.keys(MATN).map(k=>[k,MATN[k][0]+' ('+MATN[k][1]+')']),{live,al:'Matériau'})}</td><td>${inp(`fi.mat.${i}.q`,m.q,{live,t:'number',c:'n',step:'any',al:'Quantité'})}</td><td>${live?`<button class="btn alt mini" data-go="del" data-a="fi.mat" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="fi.mat">Ajouter un matériau</button></div>':''}
+ <h3>Qualité</h3><label class="chk"><input type="checkbox" data-b="fi.nc" ${Fi.nc?'checked':''}${dis(live)} data-r="1">Signaler une non-conformité</label>${Fi.nc?`<textarea data-b="fi.nct" aria-label="Description de la non-conformité"${dis(live)}>${esc(Fi.nct)}</textarea>`:''}</div>
+ ${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="s6"${dis(live)}>Envoyer au conducteur de travaux</button></div>`},
+/* 7 */ live=>{const e=ecart();const al=e!==null&&e< -10;const Fi=S.fi,c=S.ct;let h=`<div class="kpis"><div class="kpi"><span>Réalisé</span><b>${f0(+Fi.real)} ${OUV[Fi.o][1]}</b><span>prévu ${f0(prevJour())}</span></div><div class="kpi"><span>Écart</span><b class="${al?'neg':'pos'}">${e>0?'+':''}${f0(e)} %</b><span>seuil 10 %</span></div><div class="kpi"><span>Main-d’œuvre</span><b>${f0(ptot())}</b><span>DJF · prévu ${f0(day(1)+day(0))}</span></div></div>
+ <div class="card"><h2>Fiche du ${dfr(Fi.date)} · ${esc(Fi.chef)}</h2>${Fi.nc?`<div class="err"><b>Non-conformité :</b> ${esc(Fi.nct)}</div>`:''}${al?`<div class="form" style="margin-top:12px"><label>Cause de l’écart *${sel('ct.cause',c.cause,['Attente de matériaux','Équipe incomplète','Météo','Difficulté technique','Autre'],{live})}</label><label>Commentaire *${inp('ct.com',c.com,{live})}</label></div>`:'<p class="good">Écart dans la tolérance : pas de cause à saisir.</p>'}`;
+ if(!c.ok)h+=`${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="fok"${dis(live)}>Valider la fiche</button><button class="btn alt" data-go="fko"${dis(live)}>Renvoyer au chef de chantier</button></div>`;
+ else{h+=`<div class="good"><b>Fiche validée.</b> Le réalisé et le coût sont enregistrés dans le suivi.</div>`;const rd=rendConst(),k=Fi.o;
+  if(c.applied===null&&REC[k]&&REC[k].mo)h+=`<h3>Rendement constaté</h3><p style="margin:0">${REC[k].l} : <b>${f0(rd)} ${OUV[k][1]}/jour</b> constaté par équipe, pour ${f0(S.lib.ren[k])} en bibliothèque.</p><div class="form" style="margin-top:10px"><label>Appliquer à partir du${inp('ct.from',c.from,{live,t:'date'})}</label></div><div class="act"><button class="btn blue" data-go="apply"${dis(live)}>Appliquer le rendement constaté</button><button class="btn alt" data-go="keep"${dis(live)}>Garder la valeur actuelle</button></div>`;
+  else h+=`${c.applied?`<p class="note">Nouveau rendement en bibliothèque : ${f0(S.lib.ren[k])} ${OUV[k][1]}/jour à partir du ${dfr(c.from)}. Le devis figé reste à ${fmt(S.dev.fige.ht)} DJF ; un devis calculé aujourd’hui donnerait <b>${fmt(engine().ht)}</b> DJF.</p>`:''}<div class="act"><button class="btn" data-go="s7"${dis(live)}>Continuer le chantier</button></div>`}
+ return h+'</div>'},
+/* 8 */ live=>{const F=S.dev.fige,a=S.av;let h=`<div class="card"><h2>Demande de modification</h2><div class="form"><label>Date de la demande *${inp('av.date',a.date,{live,t:'date'})}</label><label>Ligne du devis *${sel('av.o',a.o,F.L.map(l=>[l.o,l.l]),{live,r:1})}</label><label>Nature${sel('av.nat',a.nat,['Quantité modifiée','Suppression de la ligne'],{live,r:1})}</label>${a.nat=='Quantité modifiée'?`<label>Variation de quantité (${OUV[a.o][1]}) *${inp('av.dq',a.dq,{live,t:'number',step:'any'})}</label>`:''}<label style="grid-column:1/-1">Motif *${inp('av.motif',a.motif,{live})}</label></div>
+ <h3>Impact calculé</h3><div class="calc" data-calc="avimp"></div>`;
+ if(!a.signed)h+=`${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="avok"${dis(live)}>Signer l’avenant AV-01</button><button class="btn alt" data-go="noav"${dis(live)}>Pas de modification</button></div>`;
+ else h+='<div class="good"><b>Avenant AV-01 signé.</b> Montant révisé et planning mis à jour.</div>';return h+'</div>'},
+/* 9 */ live=>{const c=S.cl;return `<div class="card"><h2>Réception de la maison</h2><div class="form"><label>Date de réception *${inp('cl.date',c.date,{live,t:'date'})}</label><label>Coût réel final (DJF) *${inp('cl.reel',c.reel,{live,t:'number',step:'any'})}</label></div>
+ <h3>Réserves</h3><div class="scroll"><table><thead><tr><th>Réserve</th><th>Levée</th><th></th></tr></thead><tbody>${c.res.map((r,i)=>`<tr><td>${inp(`cl.res.${i}.t`,r.t,{live,c:'w',al:'Réserve'})}</td><td><input type="checkbox" data-b="cl.res.${i}.l" ${r.l?'checked':''}${dis(live)} aria-label="Levée"></td><td>${live?`<button class="btn alt mini" data-go="del" data-a="cl.res" data-i="${i}" aria-label="Supprimer">✕</button>`:''}</td></tr>`).join('')}</tbody></table></div>${live?'<div class="act" style="margin-top:8px"><button class="btn alt mini" data-go="add" data-a="cl.res">Ajouter une réserve</button></div>':''}
+ <h3>Bilan</h3><div class="calc" data-calc="bilan"></div></div>
+ ${c.closed?'<div class="good"><b>Projet clôturé.</b> Le coût réel et les rendements constatés sont archivés pour les prochains devis.</div>':''}${errBox()}<div class="act">${testBtn(live)}<button class="btn" data-go="close"${dis(live)}>Clôturer le projet</button></div>`}];
+
+/* ---------- Calculs affichés ---------- */
+const prevJour=()=>{const l=S.dev.fige?.L.find(x=>x.o==S.fi.o);if(!l)return 0;const d=dur(l,l.q,S.pl.nb[l.o]);return d.exact?l.q/d.exact:0};
+const ecart=()=>has(S.fi.real)&&prevJour()?Math.round((+S.fi.real/prevJour()-1)*1000)/10:null;
+const ptot=()=>S.fi.pt.reduce((s,p)=>s+(+p.h||0)*(+S.lib.taux[p.m=='Aide'?'a':'q']||0),0);
+const rendConst=()=>Math.round(+S.fi.real/(+S.pl.nb[S.fi.o]||1)*100)/100;
+const avImp=()=>{const F=S.dev.fige,a=S.av,l=F&&F.L.find(x=>x.o==a.o);if(!l)return null;const dq=a.nat=='Suppression de la ligne'?-l.q:(+a.dq||0);const nq=l.q+dq;const d0=dur(l,l.q,S.pl.nb[l.o]).plan,d1=nq>0?dur(l,nq,S.pl.nb[l.o]).plan:0;return{l,dq,nq,m:r2(dq*l.pv),d0,d1}};
+const CALC={
+ mr:i=>{const m=S.lib.mat[i];return has(m.a)?f0(+m.a+(+m.t||0)):'—'},
+ eqday:()=>day(1)>0?`${f0(day(1)+day(0))} DJF (${f0(day(1))} + ${f0(day(0))})`:'—',
+ kpv:()=>{const P=S.lib.par;return['fc','fg','al','mg'].every(k=>has(P[k]))?f0((1+(+P.fc+ +P.fg+ +P.al)/100)*(1+ +P.mg/100)):'—'},
+ mou:k=>+S.lib.ren[k]>0&&day(1)>0?fmt((day(1)+day(0))/S.lib.ren[k])+' DJF':'—',
+ mq:i=>{const q=qLine(S.metre[i]);return q===null?'—':f0(Math.round(q*1e4)/1e4)},
+ qnet:()=>{const Q=qNet();const k=Object.keys(Q);return k.length?k.map(o=>`${OUV[o][0]} : ${f0(Q[o])} ${OUV[o][1]}`).join(' · '):'Aucune quantité calculée.'},
+ du:o=>{const l=S.dev.fige.L.find(x=>x.o==o);const d=dur(l,l.q,S.pl.nb[o]);return`${String(d.plan).replace('.',',')} j`},
+ fprev:()=>{const p=prevJour();return p?`${f0(Math.round(p*100)/100)} ${OUV[S.fi.o][1]} · ${f0((day(1)+day(0))*(+S.pl.nb[S.fi.o]||1))} DJF de main-d’œuvre`:'—'},
+ pc:i=>{const p=S.fi.pt[i];return f0((+p.h||0)*(+S.lib.taux[p.m=='Aide'?'a':'q']||0))},
+ ptot:()=>f0(ptot())+' DJF',
+ avimp:()=>{const x=avImp();if(!x)return'—';const F=S.dev.fige;return`${x.dq>0?'+':''}${f0(x.dq)} ${x.l.u} × ${fmt(x.l.pv)} = <b>${x.m>0?'+':''}${fmt(x.m)} DJF HT</b> · montant ${fmt(F.ht)} → ${fmt(r2(F.ht+x.m))} · durée ${String(x.d0).replace('.',',')} → ${String(x.d1).replace('.',',')} j`},
+ bilan:()=>{const F=S.dev.fige,x=S.av.signed?avImp():null,fact=r2(F.ht+(x?x.m:0)),pv=prevu(),re=+S.cl.reel;return`Facturé ${fmt(fact)} DJF HT · déboursé prévu ${fmt(pv)} · coût réel ${has(S.cl.reel)?fmt(re):'—'}${has(S.cl.reel)&&pv?` · <span class="${re>pv?'neg':'pos'}">écart ${re>pv?'+':''}${f0(Math.round((re/pv-1)*1000)/10)} %</span> · marge réelle ${fmt(fact-re)}`:''}`}};
+function refresh(){document.querySelectorAll('[data-calc]').forEach(el=>{const [k,a]=el.dataset.calc.split(':');el.innerHTML=CALC[k](a)})}
+
+/* ---------- Validation et actions ---------- */
+const chk=(list)=>{S.errs=list.filter(Boolean);render();return!S.errs.length};
+const next=msg=>{log(msg,1);S.errs=[];S.step++;S.view=S.step;pre();render();scrollTo(0,0)};
+const A={
+ test:()=>{TEST[S.step](S);if(S.step==2)S.ctrl=[true,true,true];S.errs=[];log('Données de test chargées');render()},
+ add:b=>{const arr=get(b.dataset.a);arr.push({'lib.mat':{code:'',f:'A',a:'',t:'',d:0},'cli.plans':{n:'',i:''},metre:{d:'',z:'',o:'',m:'',n:1,a:'',b:'',c:''},'fi.pt':{n:'',m:'Aide',h:''},'fi.mat':{c:'',q:''},'cl.res':{t:'',l:false}}[b.dataset.a]);render()},
+ del:b=>{const arr=get(b.dataset.a);arr.splice(+b.dataset.i,1);render()},
+ s0:()=>{const L=S.lib;if(chk([!L.mat.some(m=>m.code&&has(m.a))&&'Saisissez au moins un prix de matériau.',...['q','a','h'].map(k=>!has(L.taux[k])&&'Taux horaires et heures par jour obligatoires.'),...Object.keys(L.par).map(k=>!has(L.par[k])&&'Frais, marge, TVA et seuil obligatoires.')].filter((v,i,a)=>a.indexOf(v)==i)))next(`Bibliothèques enregistrées : ${L.mat.length} prix, ${Object.values(L.ren).filter(has).length} rendements`)},
+ s1:()=>{const C=S.cli;if(chk([!C.nom&&'Nom du client obligatoire.',!C.tel&&'Téléphone obligatoire.',!C.adr&&'Adresse du terrain obligatoire.',!C.code&&'Code du projet obligatoire.',!C.lib&&'Intitulé obligatoire.',!C.plans.some(p=>p.n)&&'Joindre au moins un plan.',!zones().length&&'Déclarer au moins une zone.'])){S.projet='En étude';next(`Projet ${C.code} créé pour ${C.nom} : ${C.plans.filter(p=>p.n).length} plans, ${zones().length} zones`)}},
+ s2:()=>{const e=[];S.metre.forEach((l,i)=>{if(!l.d)e.push(`Ligne ${i+1} : désignation manquante.`);if(!l.z)e.push(`Ligne ${i+1} : zone manquante.`);if(!l.o)e.push(`Ligne ${i+1} : ouvrage manquant.`);if(!l.m)e.push(`Ligne ${i+1} : méthode manquante.`);else if(qLine(l)===null)e.push(`Ligne ${i+1} : dimension manquante pour la méthode ${MET[l.m][0].toLowerCase()}.`)});
+  if(!Object.values(qNet()).some(q=>q>0))e.push('Aucune quantité positive.');if(!S.ctrl.every(Boolean))e.push('Cochez les trois contrôles du métré.');
+  if(chk(e)){S.dev.res=null;S.dev.errs=null;next(`Métré contrôlé : ${S.metre.length} lignes, ${Object.entries(qNet()).map(([o,q])=>`${o} ${f0(q)}`).join(', ')}`)}},
+ run:()=>{const R=engine();S.errs=[];if(R.errs.length){S.dev.errs=R.errs;S.dev.miss=[...MISS];S.dev.res=null;log(`Moteur arrêté : ${R.errs.length} contrôle(s) en échec`)}else{S.dev.errs=null;S.dev.res=R;S.dev.statut='Brouillon';log(`Moteur : devis calculé, ${fmt(R.ht)} DJF HT`)}render()},
+ fixp:()=>{const e=[];document.querySelectorAll('.fixp').forEach(i=>{const v=+i.value,c=i.dataset.c;if(!(v>0)){e.push(`Prix manquant pour « ${MATN[c][0]} ».`);return}const row=S.lib.mat.find(m=>m.code==c&&!has(m.a));if(row)row.a=v;else S.lib.mat.push({code:c,f:'A',a:v,t:0,d:1});log(`Prix ajouté en bibliothèque : ${MATN[c][0]}, ${f0(v)} DJF`,1)});if(e.length){S.errs=e;render();return}A.run()},
+ back0:()=>{log('Retour aux bibliothèques pour corriger les données',1);S.fixing=true;S.view=0;S.errs=[];render();scrollTo(0,0)},
+ ret3:()=>{S.fixing=false;S.view=3;log('Bibliothèques corrigées, retour au chiffrage');A.run();scrollTo(0,0)},
+ s3:()=>next(`Devis soumis à la direction : ${fmt(S.dev.res.ht)} DJF HT`),
+ valid:()=>{S.dev.fige=JSON.parse(JSON.stringify(S.dev.res));S.dev.statut='Validé';S.errs=[];log('Devis validé et verrouillé'+(S.dev.com?` : « ${S.dev.com} »`:''),1);render()},
+ back2:()=>{S.dev.statut='Aucun';S.dev.res=null;S.ctrl=[true,true,false];log('Direction : devis renvoyé au métré'+(S.dev.com?` : « ${S.dev.com} »`:''),1);S.step=2;S.view=2;render()},
+ accept:()=>{if(chk([!S.dev.envoi&&'Date d’envoi obligatoire.',!S.dev.sign&&'Date de signature obligatoire.']).valueOf()){S.dev.statut='Accepté';S.projet='Signé';next(`Client : devis accepté le ${dfr(S.dev.sign)}, ${fmt(S.dev.fige.ht)} DJF HT`)}},
+ refuse:()=>{S.dev.statut='Refusé';log('Client : devis refusé, version archivée',1);render()},
+ redo:()=>{S.dev.statut='Aucun';S.dev.fige=null;log('Nouvelle version du devis en préparation');S.step=3;S.view=3;render()},
+ gen:()=>{if(chk([!S.pl.start&&'Date de démarrage obligatoire.'])){S.pl.gen=true;S.dev.fige.L.forEach(l=>{S.pl.nb[l.o]=S.pl.nb[l.o]||1});log(`Planning généré depuis MAISON_R1, démarrage le ${dfr(S.pl.start)}`);render()}},
+ s5:()=>{if(chk(S.dev.fige.L.map(l=>!S.pl.eq[l.o]&&`Équipe nommée manquante pour « ${l.l} ».`))){S.projet='En chantier';S.fi.date=S.fi.date||actDates().MUR20;next(`Planning de référence figé, fin prévue le ${jour(139).toLocaleDateString('fr-FR')}`)}},
+ s6:()=>{const F=S.fi;if(chk([!F.date&&'Date de la fiche obligatoire.',!F.chef&&'Chef de chantier obligatoire.',!has(F.real)&&'Quantité réalisée obligatoire.',!F.pt.some(p=>p.n&&has(p.h))&&'Pointez au moins un ouvrier avec ses heures.',F.nc&&!F.nct&&'Décrivez la non-conformité.'])){S.fi.ret=false;S.ct.ok=false;log(`Fiche du ${dfr(F.date)} envoyée : ${f0(+F.real)} ${OUV[F.o][1]} réalisés${F.nc?', 1 non-conformité':''}`);S.step=7;S.view=7;pre();render();scrollTo(0,0)}},
+ fok:()=>{const al=ecart()< -10;if(chk([al&&!S.ct.cause&&'Cause de l’écart obligatoire.',al&&!S.ct.com&&'Commentaire obligatoire.'])){S.ct.ok=true;S.ct.from=S.ct.from||S.fi.date;log(`Fiche du ${dfr(S.fi.date)} validée${al?` · écart ${f0(ecart())} % : ${S.ct.cause}`:''}`,1);render()}},
+ fko:()=>{S.fi.ret=true;log(`Fiche du ${dfr(S.fi.date)} renvoyée au chef de chantier`,1);S.step=6;S.view=6;S.errs=[];render()},
+ apply:()=>{const k=S.fi.o,old=S.lib.ren[k];S.lib.ren[k]=rendConst();S.ct.applied=true;log(`Rendement ${REC[k].l} : ${f0(old)} → ${f0(S.lib.ren[k])} à partir du ${dfr(S.ct.from)}`,1);render()},
+ keep:()=>{S.ct.applied=false;log('Rendement constaté non appliqué');render()},
+ s7:()=>next('Chantier poursuivi : fiches suivantes saisies et validées'),
+ avok:()=>{const a=S.av;if(chk([!a.date&&'Date de la demande obligatoire.',a.nat=='Quantité modifiée'&&!has(a.dq)&&'Variation de quantité obligatoire.',!a.motif&&'Motif obligatoire.'])){const x=avImp();a.signed=true;next(`Avenant AV-01 signé : ${x.m>0?'+':''}${fmt(x.m)} DJF HT, durée ${x.d0} → ${x.d1} j`)}},
+ noav:()=>next('Aucune modification demandée par le client'),
+ close:()=>{const c=S.cl;if(chk([!c.date&&'Date de réception obligatoire.',!has(c.reel)&&'Coût réel final obligatoire.',c.res.some(r=>r.t&&!r.l)&&'Toutes les réserves doivent être levées.'])){c.closed=true;S.projet='Clôturé';log(`Projet clôturé le ${dfr(c.date)}, coût réel ${fmt(+c.reel)} DJF`,1);render()}}};
+
+/* ---------- Liaison des champs ---------- */
+function get(path){return path.split('.').reduce((o,k)=>o[k],S)}
+function set(path,v){const ks=path.split('.'),last=ks.pop();const o=ks.reduce((o,k)=>o[k],S);o[last]=v}
+function onField(e){const t=e.target;if(!t.dataset.b)return;let v=t.type=='checkbox'?t.checked:t.type=='number'?(t.value===''?'':+t.value):t.value;set(t.dataset.b,v);
+ if(t.dataset.b.startsWith('dev.ch.')&&S.dev.res){A.run();return}
+ if(t.tagName=='INPUT'&&t.type!='checkbox'){if(t.dataset.r&&e.type=='change')render();else refresh();return}
+ if(t.dataset.r||t.type=='checkbox'||e.type=='change'){render();return}refresh()}
+
+function render(){
+  const v=S.view,live=(v==S.step||v==0&&S.fixing)&&!S.cl.closed;
+  $('steps').innerHTML=STEPS.map((s,i)=>{const done=i<S.step||S.cl.closed;return`<li><button data-v="${i}" class="${done?'done':i==S.step?'cur':''}" ${i>S.step?'disabled':''} ${i==v?'aria-current="step"':''}><span class="n">${done?'✓':i}</span><span><b>${s[0]}</b><small>${s[1]}</small></span></button></li>`}).join('');
+  $('ttl').textContent=`${v}. ${STEPS[v][0]}`;$('sub').textContent=S.cli.code?`${S.cli.code} · ${S.cli.lib} · ${S.cli.nom}`:'Nouveau projet';
+  $('pills').innerHTML=`<span class="pill ${S.dev.statut=='Accepté'?'ok':S.dev.statut=='Validé'||S.dev.statut=='Refusé'?'st':''}">Devis : <b>${S.dev.statut}</b></span><span class="pill ${S.projet=='Clôturé'?'ok':S.projet=='En chantier'?'st':''}">Projet : <b>${S.projet}</b></span>`;
+  $('screen').innerHTML=`<div class="role"><div><div class="av">${STEPS[v][2]}</div><p><b>${live?'Vous agissez en tant que':'Étape tenue par'} : ${STEPS[v][1]}</b><br><span class="crumb">${live?'Étape en cours : champs préremplis avec des données de test, modifiables librement':'Étape terminée, en lecture seule'}</span></p></div></div>
+  <details class="help" ${live?'open':''}><summary>Comment fonctionne cette étape</summary><ol>${HELP[v].map(t=>`<li>${t}</li>`).join('')}</ol></details>`+V[v](live);
+  $('log').innerHTML=S.log.length?S.log.map(e=>`<li class="${e.k?'k':''}"><i></i><div>${esc(e.t)}<span>${e.d} · ${e.w}</span></div></li>`).join(''):'<li><i></i><div>Aucune action pour le moment.</div></li>';
+  refresh();
+}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!g.disabled){A[g.dataset.go](g);return}
+  const s=e.target.closest('[data-v]');if(s&&!s.disabled){S.view=+s.dataset.v;S.errs=[];render();scrollTo(0,0)}});
+$('screen').addEventListener('input',onField);$('screen').addEventListener('change',e=>{if(e.target.tagName=='SELECT'||e.target.type=='checkbox'||e.target.dataset.r)onField(e)});
+function pre(){try{TEST[S.step](S);if(S.step==2)S.ctrl=[true,true,true]}catch(e){}}
+$('reset').addEventListener('click',()=>{S=init();pre();render();scrollTo(0,0)});
+pre();render();
+}
+</script>
+</body>
+</html>
